@@ -69,6 +69,12 @@ pub struct Asignacion {
     pub timeout_ms: u64,
     #[serde(default = "rol_primaria")]
     pub rol: String,
+    /// El coordinador lo pone en `true` cuando el trabajo tiene verificación
+    /// por réplicas: el motor debe generar sin muestreo aleatorio para que
+    /// dos nodos honestos puedan producir el mismo texto. Un coordinador
+    /// viejo no lo manda: por defecto `false` (muestreo normal).
+    #[serde(default)]
+    pub determinista: bool,
 }
 
 /// Intervalo entre reintentos de conexión. Corto a propósito: la red de
@@ -321,6 +327,19 @@ mod tests {
         .unwrap();
 
         assert_eq!(asignacion.rol, "verificacion");
+    }
+
+    #[test]
+    fn asignacion_lee_el_modo_determinista_y_por_defecto_es_falso() {
+        let con_modo: Asignacion = serde_json::from_str(
+            r#"{"tipo": "asignacion", "trabajo_id": "t1", "determinista": true}"#,
+        )
+        .unwrap();
+        let sin_modo: Asignacion =
+            serde_json::from_str(r#"{"tipo": "asignacion", "trabajo_id": "t1"}"#).unwrap();
+
+        assert!(con_modo.determinista);
+        assert!(!sin_modo.determinista);
     }
 
     #[test]

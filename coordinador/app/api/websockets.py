@@ -10,7 +10,8 @@ el transporte deje de ser experimental):
 Coordinador → nodo:
     {"tipo": "asignacion", "trabajo_id": "...", "modelo_hash": "...",
      "prompt": "...", "posicion": 0, "cadena": ["n0", "n1"],
-     "siguiente_nodo_id": "n1", "timeout_ms": 60000, "rol": "primaria"}
+     "siguiente_nodo_id": "n1", "timeout_ms": 60000, "rol": "primaria",
+     "determinista": false}
 
 `prompt` es el texto real de la consulta. `rol` es "primaria" o
 "verificacion": cuando el coordinador activa verificación por réplicas para
@@ -19,6 +20,11 @@ un trabajo (ver `rutas_usuarios.py` y
 consulta a dos cadenas de nodos independientes y compara. El nodo no hace
 nada distinto según el rol — solo tiene que devolverlo tal cual en su
 `resultado`.
+
+`determinista` es `true` cuando el trabajo tiene verificación por réplicas:
+el nodo debe generar sin muestreo aleatorio (temperatura 0, semilla fija)
+para que dos nodos honestos puedan producir el mismo texto. Si falta (un
+coordinador viejo), el nodo asume `false`.
 
 Nodo → coordinador (opcional, heartbeat por el mismo canal):
     {"tipo": "latido", "consultas_en_curso": 2, "acepta_trabajo": true}

@@ -174,6 +174,7 @@ def test_construir_asignacion_con_cadena_de_varios_nodos() -> None:
         "siguiente_nodo_id": "n1",
         "timeout_ms": 60_000,
         "rol": ROL_PRIMARIA,
+        "determinista": False,
     }
 
 
@@ -218,6 +219,30 @@ def test_construir_asignacion_para_la_cadena_de_verificacion() -> None:
 
     assert asignacion["cadena"] == ["n1"]
     assert asignacion["rol"] == ROL_VERIFICACION
+
+
+def test_construir_asignacion_sin_verificacion_no_pide_modo_determinista() -> None:
+    trabajo = Trabajo(trabajo_id="t1", modelo_hash="hash", usuario_id="u1", cadena_nodo_ids=["n0"])
+
+    assert construir_asignacion(trabajo, timeout_ms=1_000)["determinista"] is False
+
+
+def test_construir_asignacion_con_verificacion_pide_modo_determinista_a_ambas_copias() -> None:
+    trabajo = Trabajo(
+        trabajo_id="t1",
+        modelo_hash="hash",
+        usuario_id="u1",
+        cadena_nodo_ids=["n0"],
+        cadena_verificacion_nodo_ids=["n1"],
+    )
+
+    primaria = construir_asignacion(trabajo, timeout_ms=1_000)
+    verificacion = construir_asignacion(
+        trabajo, timeout_ms=1_000, rol=ROL_VERIFICACION, cadena=trabajo.cadena_verificacion_nodo_ids
+    )
+
+    assert primaria["determinista"] is True
+    assert verificacion["determinista"] is True
 
 
 def test_aplicar_resultado_replica_sin_verificacion_activa_se_comporta_como_aplicar_resultado() -> None:

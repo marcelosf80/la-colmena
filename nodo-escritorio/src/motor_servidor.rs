@@ -28,6 +28,28 @@ const TIMEOUT_REQUEST_MS: u64 = 1_500;
 
 const TOKENS_PREDICHO_POR_DEFECTO: u32 = 256;
 
+/// Semilla fija del modo determinista: dos nodos con el mismo modelo y la
+/// misma build de llama.cpp parten del mismo estado del generador.
+const SEMILLA_DETERMINISTA: u32 = 0;
+
+/// Cuerpo del POST /completion. Con `determinista` se fuerza decodificación
+/// voraz (temperatura 0, top_k 1) y semilla fija. Esto reduce la divergencia
+/// entre nodos honestos pero NO garantiza texto idéntico entre hardware o
+/// builds distintos (diferencias de punto flotante en GPU/CPU, cuantización).
+fn cuerpo_completion(prompt: &str, n_predict: u32, determinista: bool) -> serde_json::Value {
+    let mut cuerpo = serde_json::json!({
+        "prompt": prompt,
+        "n_predict": n_predict,
+        "stream": false,
+    });
+    if determinista {
+        cuerpo["temperature"] = serde_json::json!(0.0);
+        cuerpo["top_k"] = serde_json::json!(1);
+        cuerpo["seed"] = serde_json::json!(SEMILLA_DETERMINISTA);
+    }
+    cuerpo
+}
+
 pub struct MotorServidorLlama {
     proceso: Option<Child>,
     url: String,
@@ -98,12 +120,19 @@ impl MotorServidorLlama {
 
     /// Igual que `consultar`, con `n_predict` explícito (benchmark).
     pub fn consultar_con_limite(&self, prompt: &str, n_predict: u32) -> Result<String> {
+        self.consultar_con_opciones(prompt, n_predict, false)
+    }
+
+    /// Igual que `consultar_con_limite`, pudiendo pedir generación
+    /// determinista (verificación por réplicas).
+    pub fn consultar_con_opciones(
+        &self,
+        prompt: &str,
+        n_predict: u32,
+        determinista: bool,
+    ) -> Result<String> {
         let url = format!("{}/completion", self.url);
-        let cuerpo = serde_json::json!({
-            "prompt": prompt,
-            "n_predict": n_predict,
-            "stream": false,
-        });
+        let cuerpo = cuerpo_completion(prompt, n_predict, determinista);
 
         let respuesta = minreq::post(&url)
             .with_timeout(TIMEOUT_REQUEST_MS)
@@ -200,6 +229,13 @@ impl MotorInferencia for MotorServidorLlama {
         Ok(texto.into_bytes())
     }
 
+    fn procesar_con_opciones(&self, entrada: &Activacion, determinista: bool) -> Result<Activacion> {
+        let prompt = String::from_utf8(entrada.clone())
+            .context("la entrada del motor no es UTF-8 válido")?;
+        let texto = self.consultar_con_opciones(&prompt, TOKENS_PREDICHO_POR_DEFECTO, determinista)?;
+        Ok(texto.into_bytes())
+    }
+
     fn tokens_de_ultima_ejecucion(&self) -> u64 {
         self.ultimo_tokens.load(Ordering::Relaxed)
     }
@@ -283,6 +319,25 @@ mod tests {
         assert_eq!(motor.tokens_de_ultima_ejecucion(), 7);
 
         hilo_mock.join().unwrap();
+    }
+
+    #[test]
+    fn cuerpo_normal_no_fuerza_muestreo() {
+        let cuerpo = cuerpo_completion("hola", 16, false);
+
+        assert_eq!(cuerpo["prompt"], "hola");
+        assert_eq!(cuerpo["n_predict"], 16);
+        assert!(cuerpo.get("temperature").is_none());
+        assert!(cuerpo.get("seed").is_none());
+    }
+
+    #[test]
+    fn cuerpo_determinista_fuerza_decodificacion_voraz_y_semilla_fija() {
+        let cuerpo = cuerpo_completion("hola", 16, true);
+
+        assert_eq!(cuerpo["temperature"], 0.0);
+        assert_eq!(cuerpo["top_k"], 1);
+        assert_eq!(cuerpo["seed"], SEMILLA_DETERMINISTA);
     }
 
     #[test]

@@ -244,6 +244,7 @@ async fn main() -> anyhow::Result<()> {
                 // timeout de latido podía hacer que el coordinador marcara
                 // al nodo como CAIDO en pleno trabajo.
                 en_curso.fetch_add(1, Ordering::Relaxed);
+                let determinista = asignacion.determinista;
                 let motor = motor.clone();
                 let emisor = emisor_resultados.clone();
                 let contador = en_curso.clone();
@@ -252,7 +253,7 @@ async fn main() -> anyhow::Result<()> {
                     // El motor es un servidor HTTP: la llamada es bloqueante.
                     let motor_para_tokens = motor.clone();
                     let resultado = tokio::task::spawn_blocking(move || {
-                        motor.procesar(&prompt.into_bytes())
+                        motor.procesar_con_opciones(&prompt.into_bytes(), determinista)
                     })
                     .await;
 

@@ -37,6 +37,14 @@ pub trait MotorInferencia: Send + Sync {
         self.procesar(entrada)
     }
 
+    /// Igual que `procesar`, pero pudiendo pedir generación determinista
+    /// (sin muestreo aleatorio). Lo usa el coordinador cuando hay
+    /// verificación por réplicas. El motor simulado ya es determinista, así
+    /// que por defecto ignora el flag.
+    fn procesar_con_opciones(&self, entrada: &Activacion, _determinista: bool) -> Result<Activacion> {
+        self.procesar(entrada)
+    }
+
     fn capas_cargadas(&self) -> Option<(u32, u32)>;
 }
 

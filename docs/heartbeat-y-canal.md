@@ -62,12 +62,19 @@ El estado efectivo lo decide el coordinador, no el nodo (ver
   "cadena": ["n0", "n1"],
   "siguiente_nodo_id": "n1",
   "timeout_ms": 60000,
-  "rol": "primaria"
+  "rol": "primaria",
+  "determinista": false
 }
 ```
 
 `rol` es `"primaria"` o `"verificacion"` — ver "Verificación por réplicas"
 más abajo. El nodo no decide nada con él, solo lo repite en su `resultado`.
+
+`determinista` es `true` cuando el trabajo tiene verificación por réplicas
+(en las dos copias). El nodo pide a `llama-server` decodificación voraz
+(`temperature` 0, `top_k` 1) y semilla fija. Si el campo falta, el nodo asume
+`false`. Reduce la divergencia entre nodos honestos pero no la elimina: con GPU
+o builds de llama.cpp distintos el texto puede diferir igual.
 
 `prompt` es el texto real de la consulta: el nodo lo ejecuta con su motor.
 Si falta (contrato viejo), el nodo cae a su `--prompt-demo`.

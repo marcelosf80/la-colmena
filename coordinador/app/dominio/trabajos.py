@@ -185,6 +185,12 @@ def construir_asignacion(
     `cadena` permite construir el mensaje para la cadena de verificación
     (`trabajo.cadena_verificacion_nodo_ids`) en vez de la primaria
     (`trabajo.cadena_nodo_ids`, usada por defecto si no se pasa `cadena`).
+
+    `determinista` va en `True` para AMBAS copias (primaria y verificación)
+    cuando el trabajo tiene verificación por réplicas activa: la
+    comparación de texto exacto solo tiene sentido si los dos nodos generan
+    sin muestreo aleatorio. Sin verificación va en `False` y el nodo conserva
+    su muestreo normal, así que el comportamiento de un trabajo común no cambia.
     """
     nodos = cadena if cadena is not None else trabajo.cadena_nodo_ids
     return {
@@ -197,4 +203,5 @@ def construir_asignacion(
         "siguiente_nodo_id": nodos[1] if len(nodos) > 1 else None,
         "timeout_ms": timeout_ms,
         "rol": rol,
+        "determinista": bool(trabajo.cadena_verificacion_nodo_ids),
     }

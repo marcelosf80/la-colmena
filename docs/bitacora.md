@@ -7,6 +7,33 @@ hoy*, qué se verificó realmente y qué le falta contar a quien se sume
 después. Se actualiza cada vez que el estado general cambia de forma
 relevante (no en cada commit).
 
+## 2026-12-05 — Modo determinista para la verificación por réplicas
+
+**Qué cambió.** Cuando un trabajo tiene verificación activa, el coordinador
+agrega `"determinista": true` a las dos asignaciones (primaria y
+verificación). El nodo lo lee (`false` por defecto, compatible con
+coordinadores viejos) y en `llama-server` manda `temperature` 0, `top_k` 1 y
+`seed` fija. Sin verificación nada cambia. Código: `construir_asignacion`
+(`dominio/trabajos.py`), `Asignacion.determinista` (`canal_trabajo.rs`),
+`procesar_con_opciones` en el trait `MotorInferencia` y `cuerpo_completion` en
+`motor_servidor.rs`.
+
+**Qué se verificó.**
+
+- Coordinador: `pytest tests/unitarios` → **98 passed** (2 tests nuevos).
+- Nodo: **no se pudo correr `cargo test` completo** en el entorno de trabajo
+  (Cargo 1.75, las dependencias transitivas piden `edition2024`). Se compilaron
+  y pasaron en un crate aislado el cuerpo de la petición y el parseo de
+  `determinista` (3 tests nuevos). El cambio en `main.rs` y el trait **no
+  están compilados**: correr `cargo test --locked` con Rust estable antes de
+  mergear.
+- Los contadores de tests del README (98 y 48) suman los nuevos a los 45 del
+  nodo anteriores; confirmar con `cargo test`.
+
+**Límite conocido.** Temperatura 0 no garantiza texto idéntico entre hardware
+o builds distintos. La verificación sigue apagada por defecto
+(`COMUNIDAD_IA_TASA_VERIFICACION=0.0`) hasta probarlo con 2+ PCs reales.
+
 ## 2026-11-18 (2) — Scripts para la prueba real con 2+ PCs
 
 Hasta ahora, "probarlo" significaba conocerse de memoria los comandos de
