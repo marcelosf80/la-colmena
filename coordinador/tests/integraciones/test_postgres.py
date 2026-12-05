@@ -235,7 +235,7 @@ async def test_trabajo_con_verificacion_guarda_y_recupera_las_dos_copias(pool, m
     assert recuperado is not None
     assert recuperado.estado is EstadoTrabajo.VERIFICANDO
     assert recuperado.cadena_verificacion_nodo_ids == ["n1"]
-    assert recuperado.resultado_primario == (True, "respuesta primaria")
+    assert recuperado.resultado_primario == (True, "respuesta primaria", 7)
     assert recuperado.resultado_secundario is None  # todavía no llegó
 
 

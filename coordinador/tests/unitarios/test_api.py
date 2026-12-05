@@ -193,7 +193,9 @@ def test_enviar_consulta_registra_un_consumo_para_el_usuario() -> None:
         )
 
         repositorio_creditos = cliente.app.state.repositorio_creditos  # type: ignore[attr-defined]
-        _aportes, consumos = asyncio.run(repositorio_creditos.saldos(usuario_id))
+        # El pool de Postgres (CI) vive en el loop del TestClient: hay que
+        # consultarlo por su portal, no con un `asyncio.run` en otro loop.
+        _aportes, consumos = cliente.portal.call(repositorio_creditos.saldos, usuario_id)
         assert consumos == 1.0
 
 
