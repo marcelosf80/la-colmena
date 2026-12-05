@@ -21,14 +21,18 @@ coordinadores viejos) y en `llama-server` manda `temperature` 0, `top_k` 1 y
 **Qué se verificó.**
 
 - Coordinador: `pytest tests/unitarios` → **98 passed** (2 tests nuevos).
-- Nodo: **no se pudo correr `cargo test` completo** en el entorno de trabajo
-  (Cargo 1.75, las dependencias transitivas piden `edition2024`). Se compilaron
-  y pasaron en un crate aislado el cuerpo de la petición y el parseo de
-  `determinista` (3 tests nuevos). El cambio en `main.rs` y el trait **no
-  están compilados**: correr `cargo test --locked` con Rust estable antes de
-  mergear.
-- Los contadores de tests del README (98 y 48) suman los nuevos a los 45 del
-  nodo anteriores; confirmar con `cargo test`.
+- Nodo: no se pudo correr `cargo test` en el entorno de trabajo (Cargo 1.75,
+  las dependencias piden `edition2024`). Lo cubrió el CI de GitHub con Rust
+  estable: job `nodo-escritorio` en verde en el commit `1aa9658`
+  (`cargo test --locked`). Los contadores de tests del README (98 y 48) suman
+  los nuevos a los anteriores; el 48 del nodo no se contó a mano en la salida
+  del CI.
+- Arreglo de CI del coordinador, que fallaba desde el 2026-11-18 (commit de
+  créditos), no por este cambio: el test de integración Postgres esperaba la
+  tupla `(exito, texto)` y ahora son tres valores (`tokens`), y un test
+  unitario consultaba el pool de Postgres desde otro event loop. Reproducido
+  con Postgres local; ahora 98 unitarios + 10 de integración pasan con y sin
+  `COMUNIDAD_IA_BD_URL`.
 
 **Límite conocido.** Temperatura 0 no garantiza texto idéntico entre hardware
 o builds distintos. La verificación sigue apagada por defecto
