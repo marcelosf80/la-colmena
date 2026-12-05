@@ -23,9 +23,6 @@ UninstallDisplayIcon={app}\Coordinador\LaColmena-Coordinador.exe
 
 [Files]
 Source: "..\dist\LaColmena\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs
-Source: "LEEME-Windows.txt"; DestDir: "{app}"; Flags: ignoreversion
-Source: "Iniciar-Coordinador.bat"; DestDir: "{app}"; Flags: ignoreversion
-Source: "Iniciar-Nodo.bat"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\La Colmena\Iniciar coordinador"; Filename: "{app}\Iniciar-Coordinador.bat"; WorkingDir: "{app}"
