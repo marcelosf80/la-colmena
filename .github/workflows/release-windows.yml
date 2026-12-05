@@ -1,0 +1,83 @@
+name: Release Windows x64
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Descargar codigo
+        uses: actions/checkout@v4
+
+      - name: Instalar Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Compilar nodo Windows x64
+        working-directory: nodo-escritorio
+        run: cargo build --release --locked --target x86_64-pc-windows-msvc
+
+      - name: Empaquetar coordinador Windows
+        working-directory: coordinador
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+          pyinstaller --noconfirm --clean --onedir --name LaColmena-Coordinador --collect-all fastapi --collect-all starlette --collect-all uvicorn --collect-all pydantic --collect-all pydantic_settings --collect-all asyncpg --hidden-import app.main launcher_windows.py
+
+      - name: Preparar paquete portable
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist/LaColmena/Coordinador | Out-Null
+          New-Item -ItemType Directory -Force dist/LaColmena/Nodo | Out-Null
+          Copy-Item -Recurse coordinador/dist/LaColmena-Coordinador/* dist/LaColmena/Coordinador/
+          Copy-Item nodo-escritorio/target/x86_64-pc-windows-msvc/release/nodo-escritorio.exe dist/LaColmena/Nodo/
+          Copy-Item installer/Iniciar-Coordinador.bat dist/LaColmena/
+          Copy-Item installer/Iniciar-Nodo.bat dist/LaColmena/
+          Copy-Item installer/LEEME-Windows.txt dist/LaColmena/
+          Compress-Archive -Path dist/LaColmena -DestinationPath dist/LaColmena-Windows-x64-Portable.zip -Force
+
+      - name: Instalar Inno Setup
+        shell: pwsh
+        run: choco install innosetup --yes --no-progress
+
+      - name: Crear instalador
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { throw "No se encontro ISCC.exe en $iscc" }
+          & $iscc installer/LaColmena.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup fallo con codigo $LASTEXITCODE" }
+
+      - name: Publicar artefactos de compilacion
+        uses: actions/upload-artifact@v4
+        with:
+          name: LaColmena-Windows-x64
+          path: |
+            dist/LaColmena-Setup-Windows-x64.exe
+            dist/LaColmena-Windows-x64-Portable.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publicar GitHub Release al crear una etiqueta v*
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: La Colmena ${{ github.ref_name }} - Windows x64
+          generate_release_notes: true
+          files: |
+            dist/LaColmena-Setup-Windows-x64.exe
+            dist/LaColmena-Windows-x64-Portable.zip
