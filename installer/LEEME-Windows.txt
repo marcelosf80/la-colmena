@@ -1,0 +1,43 @@
+LA COLMENA - PAQUETE WINDOWS x64
+=================================
+
+CONTENIDO
+- Coordinador: servidor local FastAPI empaquetado.
+- Nodo: ejecutable Rust para registrar una PC en la red.
+- Lanzadores BAT para iniciar ambos componentes.
+- No requiere instalar Python ni Rust.
+
+PRIMERA PRUEBA EN UNA SOLA PC
+1. Ejecuta "Iniciar-Coordinador.bat".
+2. Espera el mensaje de inicio. Comprueba http://localhost:8000/salud
+   desde el navegador: debe responder estado "ok".
+3. Abre otra ventana y ejecuta "Iniciar-Nodo.bat".
+4. Usa http://localhost:8000 como URL y "prueba-1" como modelo.
+5. El nodo se registrara con motor simulado. Esto prueba la conexion,
+   el registro y los latidos, pero NO genera respuestas de IA reales.
+
+PRUEBA CON DOS COMPUTADORAS
+1. Instala este paquete en ambas.
+2. En la PC coordinadora ejecuta "Iniciar-Coordinador.bat".
+3. Averigua su IPv4 con ipconfig.
+4. En la segunda PC ejecuta "Iniciar-Nodo.bat" y escribe:
+   http://IP-DE-LA-PC-COORDINADORA:8000
+5. Permite el puerto TCP 8000 en el Firewall de Windows para redes privadas.
+
+INFERENCIA REAL
+Para generar texto real necesitas descargar por separado:
+- llama-server.exe de una distribucion oficial de llama.cpp.
+- Un modelo compatible en formato GGUF.
+
+Luego inicia el nodo desde CMD con:
+nodo-escritorio.exe --coordinador http://IP:8000 --nodo-id MI-PC ^
+  --modelo-hash IDENTIFICADOR --posicion 0 --llama-server "C:\ruta\llama-server.exe" ^
+  --pesos "C:\ruta\modelo.gguf"
+
+IMPORTANTE
+- Cada nodo ejecuta el modelo completo. Esta version no suma la RAM/VRAM
+  de varias PCs ni divide un modelo entre ellas.
+- El coordinador arranca con almacenamiento en memoria si no configuras
+  PostgreSQL. Los datos temporales se pierden al reiniciar.
+- No expongas el puerto 8000 directamente a Internet.
+- Esta compilacion x64 esta destinada a Windows 10/11 de 64 bits.
