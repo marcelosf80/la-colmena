@@ -114,7 +114,10 @@ navegador de cualquier PC de la red (usa la IP del coordinador). Arriba ves
 cuántos nodos hay conectados; en *Ajustes* eliges el modelo y tu identificador
 de usuario; escribes y envías. Mientras la red trabaja ves el estado (en cola,
 generando, verificando) y al terminar la latencia, los tokens y cuántos nodos
-participaron. Si un modelo aparece como "incompleto", le falta algún nodo que
+participaron. En *Ajustes* también puedes elegir o crear un **agente**: un rol con sus
+instrucciones (por ejemplo «traductor» o «programador») que se antepone a cada
+consulta. Se guardan en ese navegador; con *Exportar agentes* / *Importar
+agentes* los llevas a otra PC. Si un modelo aparece como "incompleto", le falta algún nodo que
 cubra una posición y las consultas darían 503.
 
 **Con `curl`:**

@@ -18,6 +18,7 @@
     }
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { height: 100%; margin: 0; }
   body {
     background: var(--fondo); color: var(--texto);
@@ -30,6 +31,7 @@
     border-bottom: 1px solid var(--borde); background: var(--superficie);
   }
   header h1 { font-size: 1.1rem; margin: 0; flex: 1; }
+  header h1 small { font-weight: 400; color: var(--suave); font-size: .85rem; margin-left: .4rem; }
   #red { font-size: .85rem; color: var(--suave); display: flex; align-items: center; gap: .4rem; }
   #punto { width: .6rem; height: .6rem; border-radius: 50%; background: var(--suave); }
   #punto.ok { background: var(--ok); } #punto.mal { background: var(--error); }
@@ -48,6 +50,17 @@
     padding: .45rem .6rem; border: 1px solid var(--borde); border-radius: .5rem; background: var(--fondo);
   }
   .ajustes .fila { display: flex; align-items: center; gap: .5rem; }
+  .aviso { grid-column: 1 / -1; margin: 0; font-size: .85rem; color: var(--suave); }
+  .aviso.error { color: var(--error); }
+  .editor {
+    grid-column: 1 / -1; display: grid; gap: .6rem; padding: .75rem;
+    border: 1px solid var(--borde); border-radius: .7rem; background: var(--fondo);
+  }
+  .editor label { display: grid; gap: .25rem; font-size: .85rem; color: var(--suave); }
+  .editor input, .editor select, .editor textarea {
+    padding: .45rem .6rem; border: 1px solid var(--borde); border-radius: .5rem; background: var(--superficie);
+  }
+  .editor textarea { resize: vertical; min-height: 6rem; max-height: none; }
   #mensajes { flex: 1; overflow-y: auto; padding: 1rem; display: flex; flex-direction: column; gap: .75rem; }
   .vacio { margin: auto; text-align: center; color: var(--suave); max-width: 28rem; }
   .msg { max-width: min(46rem, 92%); padding: .6rem .85rem; border-radius: .9rem; border: 1px solid var(--borde); background: var(--superficie); }
@@ -65,7 +78,7 @@
 </head>
 <body>
 <header>
-  <h1>🐝 La Colmena</h1>
+  <h1>🐝 La Colmena <small id="agente-activo"></small></h1>
   <div id="red" role="status"><span id="punto"></span><span id="red-texto">Conectando…</span></div>
 </header>
 
@@ -75,6 +88,36 @@
     <label>Modelo
       <select id="modelo"></select>
     </label>
+    <label>Agente
+      <select id="agente"></select>
+    </label>
+    <div class="fila">
+      <button type="button" id="agente-nuevo">Nuevo</button>
+      <button type="button" id="agente-editar">Editar</button>
+      <button type="button" id="agente-borrar">Eliminar</button>
+    </div>
+    <section id="editor-agente" class="editor" hidden aria-label="Editor de agente">
+      <label>Nombre
+        <input type="text" id="ag-nombre" maxlength="40" autocomplete="off">
+      </label>
+      <label>Instrucciones (cómo debe comportarse el agente)
+        <textarea id="ag-instrucciones" rows="5" maxlength="4000"></textarea>
+      </label>
+      <label>Modelo
+        <select id="ag-modelo"></select>
+      </label>
+      <p id="ag-error" class="aviso error" role="alert" hidden></p>
+      <div class="fila">
+        <button type="button" id="ag-guardar" class="primario">Guardar agente</button>
+        <button type="button" id="ag-cancelar">Cancelar</button>
+      </div>
+    </section>
+    <div class="fila">
+      <button type="button" id="agentes-exportar">Exportar agentes</button>
+      <button type="button" id="agentes-importar">Importar agentes</button>
+      <input type="file" id="agentes-archivo" accept="application/json,.json" hidden>
+    </div>
+    <p id="aviso-agentes" class="aviso" role="status" hidden></p>
     <label>Tu identificador de usuario
       <input type="text" id="usuario" maxlength="64" autocomplete="off">
     </label>
@@ -104,7 +147,26 @@ const INTERVALO_RED_MS = 10000;
 const MARCA_TURNO_USUARIO = /\n\s*Usuario:/;
 
 const $ = (id) => document.getElementById(id);
-const estado = { modelos: [], historial: [], ocupado: false, abortador: null };
+const MAX_AGENTES = 30;
+const MAX_NOMBRE = 40;
+const MAX_INSTRUCCIONES = 4000;
+const AGENTES_INICIALES = [
+  { nombre: "Asistente general", instrucciones: "", modelo: "" },
+  {
+    nombre: "Traductor español ⇄ inglés",
+    instrucciones: "Eres un traductor. Si el mensaje está en español, tradúcelo al inglés; si está en inglés, tradúcelo al español. Responde solo con la traducción.",
+    modelo: "",
+  },
+  {
+    nombre: "Programador",
+    instrucciones: "Eres un programador senior. Responde con código claro y comentarios breves, y explica solo lo necesario.",
+    modelo: "",
+  },
+];
+const estado = {
+  modelos: [], historial: [], ocupado: false, abortador: null,
+  agentes: [], agenteId: null, editando: undefined, confirmandoBorrado: false,
+};
 
 function guardar(clave, valor) { try { localStorage.setItem(clave, valor); } catch (_) {} }
 function leer(clave) { try { return localStorage.getItem(clave); } catch (_) { return null; } }
@@ -165,6 +227,189 @@ function modeloActual() {
   return estado.modelos.find((m) => m.modelo_hash === $("modelo").value) || null;
 }
 
+/* ---------- agentes (configuraciones guardadas en este navegador) ---------- */
+
+// Sin crypto.randomUUID: no existe en http://IP-de-la-LAN (contexto no seguro).
+function nuevoId() {
+  return `ag-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function limpiarAgente(crudo) {
+  if (!crudo || typeof crudo !== "object") return null;
+  const nombre = String(crudo.nombre ?? "").trim().slice(0, MAX_NOMBRE);
+  if (!nombre) return null;
+  return {
+    id: typeof crudo.id === "string" && crudo.id ? crudo.id.slice(0, 64) : nuevoId(),
+    nombre,
+    instrucciones: String(crudo.instrucciones ?? "").slice(0, MAX_INSTRUCCIONES),
+    modelo: String(crudo.modelo ?? "").slice(0, 200),
+  };
+}
+
+function cargarAgentes() {
+  let lista = [];
+  try {
+    const guardado = JSON.parse(leer("colmena.agentes") || "null");
+    if (Array.isArray(guardado)) lista = guardado.map(limpiarAgente).filter(Boolean);
+  } catch (_) { /* JSON dañado: se parte de los iniciales */ }
+  if (!lista.length) lista = AGENTES_INICIALES.map(limpiarAgente);
+  return lista.slice(0, MAX_AGENTES);
+}
+
+function persistirAgentes() {
+  guardar("colmena.agentes", JSON.stringify(estado.agentes));
+  guardar("colmena.agente", estado.agenteId);
+}
+
+function agenteActual() {
+  return estado.agentes.find((a) => a.id === estado.agenteId) || estado.agentes[0];
+}
+
+function avisarAgentes(texto, esError = false) {
+  const aviso = $("aviso-agentes");
+  aviso.textContent = texto;
+  aviso.className = esError ? "aviso error" : "aviso";
+  aviso.hidden = !texto;
+}
+
+function pintarAgentes() {
+  const selector = $("agente");
+  selector.replaceChildren();
+  for (const agente of estado.agentes) {
+    const opcion = document.createElement("option");
+    opcion.value = agente.id;
+    opcion.textContent = agente.nombre;
+    selector.append(opcion);
+  }
+  estado.agenteId = agenteActual().id;
+  selector.value = estado.agenteId;
+  $("agente-activo").textContent = agenteActual().nombre;
+  $("agente-borrar").disabled = estado.agentes.length <= 1;
+}
+
+function aplicarModeloDelAgente() {
+  const modelo = agenteActual().modelo;
+  if (modelo && estado.modelos.some((m) => m.modelo_hash === modelo)) {
+    $("modelo").value = modelo;
+    guardar("colmena.modelo", modelo);
+  }
+}
+
+function elegirAgente(id, { reiniciar = true } = {}) {
+  estado.agenteId = id;
+  persistirAgentes();
+  pintarAgentes();
+  aplicarModeloDelAgente();
+  if (reiniciar) nuevaConversacion();
+}
+
+function cerrarEditor() {
+  $("editor-agente").hidden = true;
+  $("ag-error").hidden = true;
+  estado.editando = undefined;
+}
+
+function abrirEditor(agente) {
+  estado.editando = agente ? agente.id : null;
+  $("ag-nombre").value = agente ? agente.nombre : "";
+  $("ag-instrucciones").value = agente ? agente.instrucciones : "";
+  const selector = $("ag-modelo");
+  selector.replaceChildren();
+  const cualquiera = document.createElement("option");
+  cualquiera.value = "";
+  cualquiera.textContent = "El modelo elegido arriba";
+  selector.append(cualquiera);
+  const hashes = estado.modelos.map((m) => m.modelo_hash);
+  if (agente && agente.modelo && !hashes.includes(agente.modelo)) hashes.push(agente.modelo);
+  for (const hash of hashes) {
+    const opcion = document.createElement("option");
+    opcion.value = hash;
+    opcion.textContent = hash.length > 40 ? hash.slice(0, 40) + "…" : hash;
+    selector.append(opcion);
+  }
+  selector.value = agente ? agente.modelo : "";
+  $("ag-error").hidden = true;
+  $("editor-agente").hidden = false;
+  $("ag-nombre").focus();
+}
+
+function guardarEditor() {
+  const nombre = $("ag-nombre").value.trim();
+  const error = $("ag-error");
+  if (!nombre) { error.textContent = "El agente necesita un nombre."; error.hidden = false; return; }
+  const existente = estado.agentes.find((a) => a.id === estado.editando);
+  if (!existente && estado.agentes.length >= MAX_AGENTES) {
+    error.textContent = `Máximo ${MAX_AGENTES} agentes.`; error.hidden = false; return;
+  }
+  const agente = limpiarAgente({
+    id: existente ? existente.id : undefined,
+    nombre,
+    instrucciones: $("ag-instrucciones").value,
+    modelo: $("ag-modelo").value,
+  });
+  if (existente) estado.agentes[estado.agentes.indexOf(existente)] = agente;
+  else estado.agentes.push(agente);
+  cerrarEditor();
+  // Un agente nuevo, o el modelo de otro agente, parte una conversación limpia;
+  // editar el agente en uso solo cambia cómo responde desde el próximo mensaje.
+  elegirAgente(agente.id, { reiniciar: !existente || agente.id !== estado.agenteId });
+  avisarAgentes(existente ? "Agente actualizado." : "Agente creado.");
+}
+
+function pedirBorrado() {
+  const boton = $("agente-borrar");
+  if (!estado.confirmandoBorrado) {
+    estado.confirmandoBorrado = true;
+    boton.textContent = "¿Seguro? Pulsa de nuevo";
+    setTimeout(() => { estado.confirmandoBorrado = false; boton.textContent = "Eliminar"; }, 4000);
+    return;
+  }
+  estado.confirmandoBorrado = false;
+  boton.textContent = "Eliminar";
+  const actual = agenteActual();
+  estado.agentes = estado.agentes.filter((a) => a.id !== actual.id);
+  cerrarEditor();
+  elegirAgente(estado.agentes[0].id);
+  avisarAgentes(`Agente «${actual.nombre}» eliminado.`);
+}
+
+function exportarAgentes() {
+  const datos = estado.agentes.map(({ nombre, instrucciones, modelo }) => ({ nombre, instrucciones, modelo }));
+  const blob = new Blob([JSON.stringify(datos, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const enlace = document.createElement("a");
+  enlace.href = url;
+  enlace.download = "agentes-colmena.json";
+  document.body.append(enlace);
+  enlace.click();
+  enlace.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function importarAgentes(archivo) {
+  try {
+    const datos = JSON.parse(await archivo.text());
+    if (!Array.isArray(datos)) throw new Error("el archivo no es una lista de agentes");
+    const claves = new Set(estado.agentes.map((a) => `${a.nombre}\u0000${a.instrucciones}`));
+    let agregados = 0;
+    for (const crudo of datos) {
+      // Se descarta el id del archivo: cada importado recibe uno propio.
+      const agente = limpiarAgente({ ...crudo, id: undefined });
+      if (!agente || estado.agentes.length >= MAX_AGENTES) continue;
+      const clave = `${agente.nombre}\u0000${agente.instrucciones}`;
+      if (claves.has(clave)) continue;
+      claves.add(clave);
+      estado.agentes.push(agente);
+      agregados += 1;
+    }
+    persistirAgentes();
+    pintarAgentes();
+    avisarAgentes(agregados ? `Importados ${agregados} agente${agregados === 1 ? "" : "s"}.` : "No había agentes nuevos para importar.");
+  } catch (error) {
+    avisarAgentes(`No se pudo importar: ${error.message}`, true);
+  }
+}
+
 /* ---------- conversación ---------- */
 
 function actualizarVacio() {
@@ -197,7 +442,9 @@ function agregarMensaje(rol, texto, clasesExtra = "") {
 function construirPrompt() {
   const turnos = $("recordar").checked ? estado.historial : estado.historial.slice(-1);
   const lineas = turnos.map((t) => `${t.rol === "usuario" ? "Usuario" : "Asistente"}: ${t.texto}`);
-  return lineas.join("\n") + "\nAsistente:";
+  const instrucciones = agenteActual().instrucciones.trim();
+  const cabecera = instrucciones ? `${instrucciones}\n\n` : "";
+  return cabecera + lineas.join("\n") + "\nAsistente:";
 }
 
 function describirProgreso(trabajo) {
@@ -241,6 +488,7 @@ function fijarOcupado(ocupado) {
   estado.ocupado = ocupado;
   $("enviar").disabled = ocupado;
   $("detener").hidden = !ocupado;
+  $("agente").disabled = ocupado;
 }
 
 async function enviar() {
@@ -334,14 +582,30 @@ $("entrada").addEventListener("keydown", (evento) => {
 });
 $("detener").addEventListener("click", () => estado.abortador?.abort());
 $("nueva").addEventListener("click", nuevaConversacion);
+$("agente").addEventListener("change", () => { if (!estado.ocupado) elegirAgente($("agente").value); });
+$("agente-nuevo").addEventListener("click", () => abrirEditor(null));
+$("agente-editar").addEventListener("click", () => abrirEditor(agenteActual()));
+$("agente-borrar").addEventListener("click", pedirBorrado);
+$("ag-guardar").addEventListener("click", guardarEditor);
+$("ag-cancelar").addEventListener("click", cerrarEditor);
+$("agentes-exportar").addEventListener("click", exportarAgentes);
+$("agentes-importar").addEventListener("click", () => $("agentes-archivo").click());
+$("agentes-archivo").addEventListener("change", (evento) => {
+  const archivo = evento.target.files[0];
+  evento.target.value = "";
+  if (archivo) importarAgentes(archivo);
+});
 $("modelo").addEventListener("change", () => guardar("colmena.modelo", $("modelo").value));
 $("recordar").addEventListener("change", () => guardar("colmena.recordar", $("recordar").checked ? "1" : "0"));
 
 $("usuario").value = leer("colmena.usuario") || `usuario-${Math.random().toString(36).slice(2, 8)}`;
 $("recordar").checked = leer("colmena.recordar") !== "0";
+estado.agentes = cargarAgentes();
+estado.agenteId = leer("colmena.agente");
+pintarAgentes();
 actualizarVacio();
 refrescarRed();
-cargarModelos();
+cargarModelos().then(aplicarModeloDelAgente);
 setInterval(refrescarRed, INTERVALO_RED_MS);
 setInterval(() => { if (!estado.ocupado) cargarModelos(); }, INTERVALO_RED_MS * 3);
 </script>

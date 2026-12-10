@@ -7,6 +7,33 @@ hoy*, qué se verificó realmente y qué le falta contar a quien se sume
 después. Se actualiza cada vez que el estado general cambia de forma
 relevante (no en cada commit).
 
+## 2026-12-10 (2) — Agentes en el front (configuraciones guardadas)
+
+**Qué son.** Un agente es una configuración: nombre, instrucciones (el rol) y
+un modelo opcional. Al elegirlo, las instrucciones se anteponen al prompt de
+cada consulta (`<instrucciones>\n\nUsuario: …\nAsistente:`) y, si el agente
+fija un modelo disponible, se selecciona solo. Vienen tres de ejemplo
+(asistente general, traductor, programador) y se pueden crear, editar,
+eliminar (con doble confirmación), exportar e importar como JSON.
+
+**Decisión.** Se guardan en el `localStorage` del navegador y no en el
+coordinador: no hay autenticación, así que un almacén compartido mezclaría los
+agentes de todos. Coste: no viajan entre navegadores solos (para eso están
+exportar/importar). El front no usa `crypto.randomUUID` (no existe en
+`http://IP-de-la-LAN`) y limita nombres (40), instrucciones (4000) y cantidad
+(30); lo importado se sanea y recibe ids propios.
+
+**Qué se verificó.** Mismo montaje que el front (coordinador real, 2 nodos
+simulados, jsdom): 22 comprobaciones — agentes iniciales, crear/validar,
+prompt con las instrucciones, editar sin reiniciar, cambiar de agente
+reinicia la conversación, persistencia, exportar sin ids, importar (agrega,
+salta duplicados e inválidos, errores de JSON y de formato), eliminar y no
+poder borrar el último — más la regresión del chat. Sigue sin probarse en un
+navegador real. No hay cambios de backend: `pytest` sigue en 105 + 10.
+
+**Límite.** Un agente es solo un rol en el prompt: no ejecuta herramientas ni
+acciones. Para eso hace falta tool calling real en los nodos (pendiente).
+
 ## 2026-12-10 — Front web para usar la red desde el navegador
 
 **Qué cambió.** El coordinador sirve ahora una página de chat en `/` (redirige

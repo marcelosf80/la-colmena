@@ -174,6 +174,8 @@ uvicorn app.main:app --reload   # desde coordinador/
 - [x] Prompt real de la consulta transportado al nodo en la asignación
 - [x] Métricas reales: GPU detectada, benchmark de tokens/s al arrancar, latencia y tokens por trabajo (`GET /metricas`)
 - [x] Front web de chat servido por el coordinador en `/app` (elegir modelo, ver estado de la red, seguir el trabajo) y `GET /modelos`
+- [x] Agentes en el front: configuraciones guardadas (nombre, instrucciones, modelo) con crear, editar, eliminar, exportar e importar
+- [ ] Agentes con herramientas (requiere tool calling real en los nodos)
 - [x] Timeout de trabajos `EN_CURSO` + reintento de cola `EN_COLA`
 - [x] Verificación por réplicas (dos cadenas independientes; apagada por defecto)
 - [x] Modo determinista (temperatura 0, `top_k` 1, semilla fija) para ambas copias cuando hay verificación
