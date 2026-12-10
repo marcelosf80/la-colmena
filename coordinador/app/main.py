@@ -4,10 +4,13 @@ import asyncio
 import logging
 import time
 from contextlib import asynccontextmanager, suppress
+from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
-from app.api import rutas_metricas, rutas_nodos, rutas_usuarios, websockets
+from app.api import rutas_metricas, rutas_modelos, rutas_nodos, rutas_usuarios, websockets
 from app.config import configuracion
 from app.infraestructura.repositorios.candidatos import (
     RepositorioCandidatosEnMemoria,
@@ -119,12 +122,26 @@ async def lifespan(app: FastAPI):
         await pool.close()
 
 
+DIRECTORIO_FRONT = Path(__file__).parent / "estatico"
+
 app = FastAPI(title=configuracion.nombre_app, lifespan=lifespan)
 
 app.include_router(rutas_nodos.router)
 app.include_router(rutas_usuarios.router)
 app.include_router(rutas_metricas.router)
+app.include_router(rutas_modelos.router)
 app.include_router(websockets.router)
+
+
+# Front web (una sola página, sin build): lo sirve el propio coordinador en
+# el mismo origen, así no hace falta CORS. Va después de los routers para no
+# tapar ninguna ruta de la API.
+app.mount("/app", StaticFiles(directory=DIRECTORIO_FRONT, html=True), name="front")
+
+
+@app.get("/", include_in_schema=False)
+def raiz() -> RedirectResponse:
+    return RedirectResponse(url="/app/")
 
 
 @app.get("/salud")

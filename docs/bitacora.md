@@ -7,6 +7,40 @@ hoy*, qué se verificó realmente y qué le falta contar a quien se sume
 después. Se actualiza cada vez que el estado general cambia de forma
 relevante (no en cada commit).
 
+## 2026-12-10 — Front web para usar la red desde el navegador
+
+**Qué cambió.** El coordinador sirve ahora una página de chat en `/` (redirige
+a `/app/`): `coordinador/app/estatico/index.html`, JavaScript puro, sin build
+ni dependencias, mismo origen que la API (no hace falta CORS). Usa los
+endpoints que ya existían (`/metricas`, `/consultas`) y uno nuevo,
+`GET /modelos` (`dominio/modelos.py`, `api/rutas_modelos.py`), que resume cada
+`modelo_hash`: posiciones, nodos disponibles y si está `listo` (todas las
+posiciones cubiertas; si no, una consulta daría 503).
+
+**Detalles de comportamiento.**
+
+- El prompt se arma como transcripción `Usuario:` / `Asistente:` (opción de
+  recordar o no la conversación). Un modelo crudo sigue generando turnos
+  inventados, así que el front corta la respuesta en el primer `Usuario:`.
+- Seguimiento por sondeo cada 1 s de `GET /consultas/{id}`, hasta 5 min; botón
+  Detener (la red puede seguir procesando esa consulta).
+- Todo el texto se pinta con `textContent`: nada de `innerHTML` con datos del
+  usuario ni de los nodos.
+
+**Qué se verificó.** `pytest tests/unitarios` → 105 passed (7 tests nuevos:
+resumen de modelos, endpoint, front servido y redirección de `/`). Prueba de
+extremo a extremo: coordinador real + 2 nodos simulados por WebSocket + el
+front ejecutado en jsdom (no en un navegador real): carga de modelos y estado
+de red, envío, respuesta con meta (latencia/tokens/nodos), historial en el
+prompt, modo sin historial, recorte de turnos inventados, texto con HTML sin
+inyección y "nueva conversación". **No se probó en un navegador real ni en
+móvil**: conviene abrirlo una vez y revisar el aspecto.
+
+**Límites conocidos.** Sin autenticación: el identificador de usuario es solo
+un texto que escribe quien usa el front (igual que en la API). No hay
+streaming token a token (el resultado llega completo). El coste de créditos
+sigue siendo fijo por consulta.
+
 ## 2026-12-05 — Modo determinista para la verificación por réplicas
 
 **Qué cambió.** Cuando un trabajo tiene verificación activa, el coordinador

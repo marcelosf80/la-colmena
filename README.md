@@ -18,7 +18,7 @@ como abejas aportando a una colmena.
 ## Badges
 
 ![Estado](https://img.shields.io/badge/estado-MVP%20multi--nodo-FFB300)
-![Tests](https://img.shields.io/badge/tests-98%20%2B%2048%20nodo%20%2B%20integracion-4CAF50)
+![Tests](https://img.shields.io/badge/tests-105%20%2B%2048%20nodo%20%2B%20integracion-4CAF50)
 ![Lenguajes](https://img.shields.io/badge/Python-FastAPI-3776AB?logo=python&logoColor=white)
 ![Rust](https://img.shields.io/badge/Rust-daemon%20nodo-DEA584?logo=rust&logoColor=black)
 ![Protocolo](https://img.shields.io/badge/protocolo-Protobuf%20v1-A2AAFF)
@@ -51,7 +51,7 @@ Usuario ──► Coordinador ──► [Nodo A: modelo completo] ──► resp
 
 | Componente | Stack | Rol | Estado |
 |---|---|---|---|
-| [`coordinador/`](coordinador/) | Python 3.11 · FastAPI | Registra nodos, planifica, lleva créditos, despacha por WS y gestiona el ciclo de vida de los trabajos | ✅ 98 tests |
+| [`coordinador/`](coordinador/) | Python 3.11 · FastAPI | Registra nodos, planifica, lleva créditos, despacha por WS y gestiona el ciclo de vida de los trabajos | ✅ 105 tests |
 | [`nodo-escritorio/`](nodo-escritorio/) | Rust | Daemon del usuario: registro, heartbeat, políticas de recursos, inferencia real y resultados por WS | ✅ 48 tests |
 | [`packages/protocolo/`](packages/protocolo/) | Protobuf v1 | Contrato compartido por todas las implementaciones | 📝 esquema definido, aún no cableado |
 | [`infraestructura/`](infraestructura/) | docker-compose | Coordinador + Postgres 17 | ✅ Postgres conectado |
@@ -149,7 +149,7 @@ docker compose up --build
 **Tests:**
 
 ```bash
-cd coordinador && pytest tests/unitarios -v   # 98 tests
+cd coordinador && pytest tests/unitarios -v   # 105 tests
 cd nodo-escritorio && cargo test              # 48 tests
 ```
 
@@ -173,6 +173,7 @@ uvicorn app.main:app --reload   # desde coordinador/
 - [x] Resultado del nodo de vuelta al coordinador por WebSocket
 - [x] Prompt real de la consulta transportado al nodo en la asignación
 - [x] Métricas reales: GPU detectada, benchmark de tokens/s al arrancar, latencia y tokens por trabajo (`GET /metricas`)
+- [x] Front web de chat servido por el coordinador en `/app` (elegir modelo, ver estado de la red, seguir el trabajo) y `GET /modelos`
 - [x] Timeout de trabajos `EN_CURSO` + reintento de cola `EN_COLA`
 - [x] Verificación por réplicas (dos cadenas independientes; apagada por defecto)
 - [x] Modo determinista (temperatura 0, `top_k` 1, semilla fija) para ambas copias cuando hay verificación

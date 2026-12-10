@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>La Colmena</title>
+<style>
+  :root {
+    --fondo: #fbf8f1; --superficie: #ffffff; --texto: #1f1b14; --suave: #6f665a;
+    --borde: #e6dfd0; --acento: #d98a00; --acento-texto: #ffffff;
+    --usuario: #fff1cf; --error: #b3261e; --ok: #2e7d32;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fondo: #17140f; --superficie: #211d16; --texto: #f2ece0; --suave: #a39a8b;
+      --borde: #3a3326; --acento: #f0a82a; --acento-texto: #1a1409;
+      --usuario: #3a2f14; --error: #ff8a80; --ok: #81c784;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--fondo); color: var(--texto);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column;
+    padding-top: env(safe-area-inset-top, 0); padding-bottom: env(safe-area-inset-bottom, 0);
+  }
+  header {
+    display: flex; align-items: center; gap: .75rem; padding: .6rem 1rem;
+    border-bottom: 1px solid var(--borde); background: var(--superficie);
+  }
+  header h1 { font-size: 1.1rem; margin: 0; flex: 1; }
+  #red { font-size: .85rem; color: var(--suave); display: flex; align-items: center; gap: .4rem; }
+  #punto { width: .6rem; height: .6rem; border-radius: 50%; background: var(--suave); }
+  #punto.ok { background: var(--ok); } #punto.mal { background: var(--error); }
+  button, select, input, textarea { font: inherit; color: inherit; }
+  button {
+    border: 1px solid var(--borde); background: var(--superficie); border-radius: .6rem;
+    padding: .45rem .8rem; cursor: pointer;
+  }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button.primario { background: var(--acento); color: var(--acento-texto); border-color: var(--acento); font-weight: 600; }
+  details { border-bottom: 1px solid var(--borde); background: var(--superficie); }
+  summary { padding: .5rem 1rem; cursor: pointer; color: var(--suave); font-size: .9rem; }
+  .ajustes { display: grid; gap: .75rem; padding: .25rem 1rem 1rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+  .ajustes label { display: grid; gap: .25rem; font-size: .85rem; color: var(--suave); }
+  .ajustes select, .ajustes input[type=text] {
+    padding: .45rem .6rem; border: 1px solid var(--borde); border-radius: .5rem; background: var(--fondo);
+  }
+  .ajustes .fila { display: flex; align-items: center; gap: .5rem; }
+  #mensajes { flex: 1; overflow-y: auto; padding: 1rem; display: flex; flex-direction: column; gap: .75rem; }
+  .vacio { margin: auto; text-align: center; color: var(--suave); max-width: 28rem; }
+  .msg { max-width: min(46rem, 92%); padding: .6rem .85rem; border-radius: .9rem; border: 1px solid var(--borde); background: var(--superficie); }
+  .msg.usuario { align-self: flex-end; background: var(--usuario); }
+  .msg.error { border-color: var(--error); color: var(--error); }
+  .msg .texto { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .msg .estado { color: var(--suave); font-size: .9rem; }
+  .msg .meta { margin-top: .35rem; font-size: .75rem; color: var(--suave); }
+  form { display: flex; gap: .5rem; padding: .75rem 1rem; border-top: 1px solid var(--borde); background: var(--superficie); }
+  textarea {
+    flex: 1; resize: none; max-height: 9rem; padding: .55rem .7rem;
+    border: 1px solid var(--borde); border-radius: .7rem; background: var(--fondo);
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>🐝 La Colmena</h1>
+  <div id="red" role="status"><span id="punto"></span><span id="red-texto">Conectando…</span></div>
+</header>
+
+<details id="panel-ajustes">
+  <summary>Ajustes</summary>
+  <div class="ajustes">
+    <label>Modelo
+      <select id="modelo"></select>
+    </label>
+    <label>Tu identificador de usuario
+      <input type="text" id="usuario" maxlength="64" autocomplete="off">
+    </label>
+    <label class="fila">
+      <input type="checkbox" id="recordar" checked>
+      <span>Recordar la conversación en cada consulta</span>
+    </label>
+    <div class="fila"><button type="button" id="nueva">Nueva conversación</button></div>
+  </div>
+</details>
+
+<main id="mensajes" aria-live="polite"></main>
+
+<form id="formulario">
+  <textarea id="entrada" rows="1" placeholder="Escribe tu mensaje… (Enter envía, Shift+Enter salto de línea)" aria-label="Mensaje"></textarea>
+  <button type="button" id="detener" hidden>Detener</button>
+  <button type="submit" id="enviar" class="primario">Enviar</button>
+</form>
+
+<script>
+"use strict";
+
+const ESPERA_MAXIMA_MS = 5 * 60 * 1000;
+const INTERVALO_SONDEO_MS = 1000;
+const INTERVALO_RED_MS = 10000;
+// Un modelo "crudo" sigue escribiendo turnos inventados; se corta ahí.
+const MARCA_TURNO_USUARIO = /\n\s*Usuario:/;
+
+const $ = (id) => document.getElementById(id);
+const estado = { modelos: [], historial: [], ocupado: false, abortador: null };
+
+function guardar(clave, valor) { try { localStorage.setItem(clave, valor); } catch (_) {} }
+function leer(clave) { try { return localStorage.getItem(clave); } catch (_) { return null; } }
+
+function dormir(ms) { return new Promise((resolver) => setTimeout(resolver, ms)); }
+
+async function pedirJson(url, opciones) {
+  const respuesta = await fetch(url, opciones);
+  let cuerpo = null;
+  try { cuerpo = await respuesta.json(); } catch (_) { /* sin cuerpo JSON */ }
+  return { ok: respuesta.ok, estado: respuesta.status, cuerpo };
+}
+
+/* ---------- estado de la red y modelos ---------- */
+
+async function refrescarRed() {
+  try {
+    const { ok, cuerpo } = await pedirJson("/metricas");
+    if (!ok) throw new Error("metricas");
+    const conectados = cuerpo.nodos.por_estado.conectado || 0;
+    $("punto").className = conectados > 0 ? "ok" : "mal";
+    $("red-texto").textContent =
+      conectados > 0 ? `${conectados} nodo${conectados === 1 ? "" : "s"} conectado${conectados === 1 ? "" : "s"}` : "Sin nodos conectados";
+  } catch (_) {
+    $("punto").className = "mal";
+    $("red-texto").textContent = "Sin conexión con el coordinador";
+  }
+}
+
+function etiquetaModelo(m) {
+  const corto = m.modelo_hash.length > 24 ? m.modelo_hash.slice(0, 24) + "…" : m.modelo_hash;
+  const nodos = `${m.nodos_disponibles} nodo${m.nodos_disponibles === 1 ? "" : "s"}`;
+  return `${corto} · ${m.total_posiciones} pos. · ${nodos}${m.listo ? "" : " (incompleto)"}`;
+}
+
+async function cargarModelos() {
+  const selector = $("modelo");
+  const previo = selector.value || leer("colmena.modelo");
+  try {
+    const { ok, cuerpo } = await pedirJson("/modelos");
+    if (!ok) throw new Error("modelos");
+    estado.modelos = cuerpo;
+  } catch (_) {
+    estado.modelos = [];
+  }
+  selector.replaceChildren();
+  for (const m of estado.modelos) {
+    const opcion = document.createElement("option");
+    opcion.value = m.modelo_hash;
+    opcion.textContent = etiquetaModelo(m);
+    selector.append(opcion);
+  }
+  if (estado.modelos.some((m) => m.modelo_hash === previo)) selector.value = previo;
+  actualizarVacio();
+}
+
+function modeloActual() {
+  return estado.modelos.find((m) => m.modelo_hash === $("modelo").value) || null;
+}
+
+/* ---------- conversación ---------- */
+
+function actualizarVacio() {
+  const hayMensajes = $("mensajes").querySelector(".msg");
+  const existente = $("mensajes").querySelector(".vacio");
+  if (hayMensajes) { existente?.remove(); return; }
+  const texto = estado.modelos.length
+    ? "Escribe un mensaje para empezar. Tu consulta viaja por la cadena de nodos de la red."
+    : "Todavía no hay nodos registrados. Inicia uno con scripts/iniciar-nodo y recarga esta página.";
+  if (existente) { existente.textContent = texto; return; }
+  const aviso = document.createElement("p");
+  aviso.className = "vacio";
+  aviso.textContent = texto;
+  $("mensajes").append(aviso);
+}
+
+function agregarMensaje(rol, texto, clasesExtra = "") {
+  $("mensajes").querySelector(".vacio")?.remove();
+  const burbuja = document.createElement("div");
+  burbuja.className = `msg ${rol} ${clasesExtra}`.trim();
+  const cuerpo = document.createElement("div");
+  cuerpo.className = "texto";
+  cuerpo.textContent = texto;
+  burbuja.append(cuerpo);
+  $("mensajes").append(burbuja);
+  $("mensajes").scrollTop = $("mensajes").scrollHeight;
+  return { burbuja, cuerpo };
+}
+
+function construirPrompt() {
+  const turnos = $("recordar").checked ? estado.historial : estado.historial.slice(-1);
+  const lineas = turnos.map((t) => `${t.rol === "usuario" ? "Usuario" : "Asistente"}: ${t.texto}`);
+  return lineas.join("\n") + "\nAsistente:";
+}
+
+function describirProgreso(trabajo) {
+  const nodos = trabajo.cadena.length;
+  if (trabajo.estado === "en_cola") return "En cola, esperando a que un nodo tome la consulta…";
+  if (trabajo.estado === "verificando") return "Verificando el resultado con un segundo grupo de nodos…";
+  return `Generando en ${nodos} nodo${nodos === 1 ? "" : "s"}…`;
+}
+
+async function esperarResultado(trabajoId, alActualizar, senal) {
+  const limite = Date.now() + ESPERA_MAXIMA_MS;
+  while (Date.now() < limite) {
+    const { ok, estado: codigo, cuerpo } = await pedirJson(`/consultas/${trabajoId}`, { signal: senal });
+    if (!ok) throw new Error(`El coordinador respondió ${codigo}`);
+    if (cuerpo.estado === "completado" || cuerpo.estado === "fallido") return cuerpo;
+    alActualizar(cuerpo);
+    await dormir(INTERVALO_SONDEO_MS);
+    if (senal.aborted) throw new DOMException("Cancelado", "AbortError");
+  }
+  throw new Error("Se agotó el tiempo de espera");
+}
+
+function mostrarError(burbuja, cuerpo, mensaje) {
+  burbuja.classList.add("error");
+  cuerpo.textContent = mensaje;
+}
+
+function ponerMeta(burbuja, trabajo) {
+  const partes = [];
+  if (trabajo.latencia_ms != null) partes.push(`${(trabajo.latencia_ms / 1000).toFixed(1)} s`);
+  if (trabajo.tokens_generados != null) partes.push(`${trabajo.tokens_generados} tokens`);
+  partes.push(`${trabajo.cadena.length} nodo${trabajo.cadena.length === 1 ? "" : "s"}`);
+  if (trabajo.cadena_verificacion && trabajo.cadena_verificacion.length) partes.push("verificada");
+  const meta = document.createElement("div");
+  meta.className = "meta";
+  meta.textContent = partes.join(" · ");
+  burbuja.append(meta);
+}
+
+function fijarOcupado(ocupado) {
+  estado.ocupado = ocupado;
+  $("enviar").disabled = ocupado;
+  $("detener").hidden = !ocupado;
+}
+
+async function enviar() {
+  const texto = $("entrada").value.trim();
+  const modelo = modeloActual();
+  const usuario = $("usuario").value.trim();
+  if (!texto || estado.ocupado) return;
+  if (!modelo) { agregarMensaje("asistente", "No hay un modelo disponible todavía.", "error"); return; }
+  if (!usuario) { $("panel-ajustes").open = true; $("usuario").focus(); return; }
+
+  guardar("colmena.usuario", usuario);
+  guardar("colmena.modelo", modelo.modelo_hash);
+  estado.historial.push({ rol: "usuario", texto });
+  agregarMensaje("usuario", texto);
+  $("entrada").value = "";
+  ajustarAltura();
+
+  const { burbuja, cuerpo } = agregarMensaje("asistente", "Enviando a la red…");
+  cuerpo.classList.add("estado");
+  estado.abortador = new AbortController();
+  fijarOcupado(true);
+
+  try {
+    const creada = await pedirJson("/consultas", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: estado.abortador.signal,
+      body: JSON.stringify({
+        usuario_id: usuario,
+        modelo_hash: modelo.modelo_hash,
+        total_posiciones: modelo.total_posiciones,
+        prompt: construirPrompt(),
+      }),
+    });
+    if (!creada.ok) {
+      const detalle = typeof creada.cuerpo?.detail === "string" ? creada.cuerpo.detail : `error ${creada.estado}`;
+      mostrarError(burbuja, cuerpo, creada.estado === 503
+        ? "No hay nodos disponibles para cubrir todo el modelo en este momento. Prueba de nuevo en unos segundos."
+        : `No se pudo enviar la consulta: ${detalle}`);
+      estado.historial.pop();
+      return;
+    }
+    const trabajo = await esperarResultado(
+      creada.cuerpo.trabajo_id,
+      (t) => { cuerpo.textContent = describirProgreso(t); },
+      estado.abortador.signal,
+    );
+    cuerpo.classList.remove("estado");
+    if (trabajo.estado === "fallido") {
+      mostrarError(burbuja, cuerpo, `La consulta falló${trabajo.error ? `: ${trabajo.error}` : "."}`);
+      estado.historial.pop();
+    } else {
+      const respuesta = (trabajo.texto_resultado || "").split(MARCA_TURNO_USUARIO)[0].trim();
+      cuerpo.textContent = respuesta || "(respuesta vacía)";
+      estado.historial.push({ rol: "asistente", texto: respuesta });
+      ponerMeta(burbuja, trabajo);
+    }
+  } catch (error) {
+    cuerpo.classList.remove("estado");
+    estado.historial.pop();
+    mostrarError(burbuja, cuerpo, error.name === "AbortError"
+      ? "Detenido. La red puede seguir procesando esa consulta."
+      : `No se pudo completar: ${error.message}`);
+  } finally {
+    fijarOcupado(false);
+    estado.abortador = null;
+    $("mensajes").scrollTop = $("mensajes").scrollHeight;
+    $("entrada").focus();
+  }
+}
+
+/* ---------- interfaz ---------- */
+
+function ajustarAltura() {
+  const area = $("entrada");
+  area.style.height = "auto";
+  area.style.height = Math.min(area.scrollHeight, 144) + "px";
+}
+
+function nuevaConversacion() {
+  if (estado.ocupado) return;
+  estado.historial = [];
+  $("mensajes").replaceChildren();
+  actualizarVacio();
+}
+
+$("formulario").addEventListener("submit", (evento) => { evento.preventDefault(); enviar(); });
+$("entrada").addEventListener("input", ajustarAltura);
+$("entrada").addEventListener("keydown", (evento) => {
+  if (evento.key === "Enter" && !evento.shiftKey && !evento.isComposing) { evento.preventDefault(); enviar(); }
+});
+$("detener").addEventListener("click", () => estado.abortador?.abort());
+$("nueva").addEventListener("click", nuevaConversacion);
+$("modelo").addEventListener("change", () => guardar("colmena.modelo", $("modelo").value));
+$("recordar").addEventListener("change", () => guardar("colmena.recordar", $("recordar").checked ? "1" : "0"));
+
+$("usuario").value = leer("colmena.usuario") || `usuario-${Math.random().toString(36).slice(2, 8)}`;
+$("recordar").checked = leer("colmena.recordar") !== "0";
+actualizarVacio();
+refrescarRed();
+cargarModelos();
+setInterval(refrescarRed, INTERVALO_RED_MS);
+setInterval(() => { if (!estado.ocupado) cargarModelos(); }, INTERVALO_RED_MS * 3);
+</script>
+</body>
+</html>

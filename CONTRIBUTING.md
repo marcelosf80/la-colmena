@@ -22,7 +22,7 @@ cd coordinador
 python3.11 -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-pytest tests/unitarios -v        # los 98 tests deben pasar
+pytest tests/unitarios -v        # los 105 tests deben pasar
 uvicorn app.main:app --reload    # http://localhost:8000
 ```
 

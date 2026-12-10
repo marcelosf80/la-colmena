@@ -109,6 +109,16 @@ el firewall no esté bloqueando.
 
 ## Paso 3 — Mandar una consulta
 
+**Con el front web (lo más simple):** abre `http://192.168.1.10:8000/` en el
+navegador de cualquier PC de la red (usa la IP del coordinador). Arriba ves
+cuántos nodos hay conectados; en *Ajustes* eliges el modelo y tu identificador
+de usuario; escribes y envías. Mientras la red trabaja ves el estado (en cola,
+generando, verificando) y al terminar la latencia, los tokens y cuántos nodos
+participaron. Si un modelo aparece como "incompleto", le falta algún nodo que
+cubra una posición y las consultas darían 503.
+
+**Con `curl`:**
+
 Desde cualquier PC (no hace falta que sea ninguna de las dos anteriores),
 con `curl` o el navegador para el `GET`:
 
